@@ -92,8 +92,8 @@ Install the following before setting up the project:
 ### 7.1 Clone the repository
 
 ```powershell
-git clone <YOUR_GITHUB_REPOSITORY_URL>
-cd <YOUR_REPOSITORY_FOLDER>
+git clone https://github.com/DataCrafter20/flyrank-usage-metering-billing.git
+cd flyrank-usage-metering-billing
 ```
 
 ### 7.2 Create and activate a virtual environment
@@ -202,7 +202,7 @@ To change the polling interval:
 python -m app.workers.run_worker --poll-interval 10
 ```
 
-The worker uses retries for failed jobs. Jobs that exhaust their configured attempts are logged as permanent failures. Failure alerts are currently log-based.
+The worker uses retries for failed jobs. Jobs that exhaust their configured attempts produce structured JSON application-log alerts containing the job ID, job type, tenant ID when available, attempt count, error and timestamp.
 
 ### 8.3 Configure Stripe webhook forwarding
 
@@ -221,7 +221,7 @@ Keep Stripe credentials and webhook signing secrets private. Use Stripe test-mod
 Run the automated test suite from the project root:
 
 ```powershell
-pytest
+python -m pytest -q
 ```
 
 Run Ruff checks:
@@ -246,10 +246,10 @@ These commands run the automated tests and check the codebase for linting issues
 
 ### 10.1 Authentication
 
-Tenant-protected endpoints use the `X-API-Key` request header. Replace the placeholder below with the API key generated for your own tenant:
+Tenant-protected endpoints use HTTP Bearer authentication. Replace the placeholder below with the API key generated for your own tenant:
 
 ```text
-X-API-Key: <YOUR_TENANT_API_KEY>
+Authorization: Bearer <YOUR_TENANT_API_KEY>
 ```
 
 ### 10.2 Idempotency
@@ -259,13 +259,13 @@ Billable requests use the `Idempotency-Key` header. Reusing the same key for the
 Example headers:
 
 ```text
-X-API-Key: <YOUR_TENANT_API_KEY>
+Authorization: Bearer <YOUR_TENANT_API_KEY>
 Idempotency-Key: <UNIQUE_REQUEST_KEY>
 ```
 
 ### 10.3 Quota enforcement
 
-Usage is checked against the authenticated tenant subscription plan. Requests that exceed the configured monthly API-call or AI-token quota are rejected with an explanatory quota error.
+Usage is checked against the authenticated tenant subscription plan. Requests that exceed the configured monthly API-call or AI-token quota return HTTP 429 with quota details. A tenant whose latest Pro subscription is past_due, unpaid or canceled receives HTTP 402 Payment Required. Tenants without a subscription continue on the Free plan.
 
 ### 10.4 Usage reporting
 
@@ -304,14 +304,14 @@ Stripe events are handled through a database-backed background job system.
 
 The worker supports job locking, recovery of stale jobs, retry attempts and exponential backoff. Jobs that permanently fail are logged for investigation.
 
-Permanent-failure alerts are currently written to application logs. An external notification service is not implemented.
+Permanent-failure alerts are written as structured JSON records to application logs. External email, SMS and monitoring integrations are outside the current scope.
 
 ## 14. Current Scope and Limitations
 
 - AI generation is simulated; no live language model provider is required.
 - Stripe integration uses test mode and does not process real payments.
 - The system does not implement invoices, proration or overage billing.
-- Background failure notifications are log-based rather than external alerts.
+- Background failure alerts use structured application logs; external notification delivery is not implemented.
 - Monthly usage reporting follows UTC calendar months rather than Stripe subscription billing periods.
 
 ## 15. Project Structure

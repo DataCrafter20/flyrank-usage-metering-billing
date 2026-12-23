@@ -46,6 +46,19 @@ class UsageRepository:
         return db.scalar(statement)
 
     @staticmethod
+    def get_latest_subscription(
+        db: Session,
+        tenant_id: UUID,
+    ) -> Subscription | None:
+        statement = (
+            select(Subscription)
+            .where(Subscription.tenant_id == tenant_id)
+            .order_by(Subscription.created_at.desc(), Subscription.id.desc())
+            .limit(1)
+        )
+        return db.scalar(statement)
+
+    @staticmethod
     def get_free_plan(db: Session) -> Plan | None:
         statement = select(Plan).where(
             Plan.name == "Free",

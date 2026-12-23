@@ -118,7 +118,7 @@ This design protects usage records against accidental duplicate billing when cli
 
 The application calculates the tenant's usage for the current billing period and compares it with the quota of the applicable subscription plan.
 
-The system supports Free and Pro plans. When a tenant exceeds an applicable quota, the API rejects the billable request with HTTP 429 and provides quota-related information.
+The system supports Free and Pro plans. Requests that exceed an applicable monthly API-call or token quota are rejected with HTTP 429 and quota-related information. When the tenant's latest Pro subscription is past_due, unpaid or canceled, the API rejects new billable requests with HTTP 402 Payment Required. Tenants without a subscription retain the Free plan. Active and trialing Pro subscriptions use the Pro plan.
 
 ### 5.3 Subscription Plans
 
@@ -242,7 +242,7 @@ The worker tracks attempt counts, retry scheduling, processing status, and error
 
 When a job exhausts its retry attempts, it is marked as permanently failed and an alert is written to the application logs.
 
-Failure alerts are currently log-based. The application does not send external email or SMS notifications.
+Permanent-failure alerts are emitted as structured JSON application logs containing the alert type, job ID, job type, tenant ID when available, attempt count, maximum attempts, error message and timestamp. External email and SMS notifications are outside the current scope.
 
 
 ## 9. API Design
@@ -272,6 +272,7 @@ The health endpoint is public. The Stripe webhook endpoint does not use tenant A
 - HTTP 200: Request completed successfully.
 - HTTP 400: Invalid webhook signature or malformed request, where applicable.
 - HTTP 409: Idempotency key conflict or an incompatible existing billing state.
+- HTTP 402: Payment required for a past-due, unpaid or canceled latest Pro subscription.
 - HTTP 429: Usage quota exceeded.
 - HTTP 502 or 503: Relevant external billing provider or configuration failure.
 
@@ -310,7 +311,7 @@ The current implementation focuses on the capstone requirements and intentionall
 - Stripe integration uses test mode only.
 - Live payment processing is not supported.
 - Invoicing, proration, tax calculation, refunds, and overage billing are outside the current scope.
-- Permanent background job failures are reported through application logs; external alert delivery is not implemented.
+- Permanent background job failures produce structured JSON application-log alerts; external alert delivery is not implemented.
 - Token prices are fixed project configuration values and are not dynamically synchronized with provider pricing.
 
 These limitations define the current implementation scope and are not claims of completed functionality.

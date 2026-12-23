@@ -12,7 +12,10 @@ from app.services.metering_service import (
     IdempotencyConflictError,
     MeteringService,
 )
-from app.services.quota_service import QuotaExceededError
+from app.services.quota_service import (
+    PaymentRequiredError,
+    QuotaExceededError,
+)
 
 router = APIRouter(tags=["Usage Metering"])
 
@@ -43,6 +46,12 @@ def generate(
     except IdempotencyConflictError as error:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
+            detail=str(error),
+        ) from None
+
+    except PaymentRequiredError as error:
+        raise HTTPException(
+            status_code=status.HTTP_402_PAYMENT_REQUIRED,
             detail=str(error),
         ) from None
 

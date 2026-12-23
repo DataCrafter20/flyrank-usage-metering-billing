@@ -1,4 +1,5 @@
-﻿import logging
+import json
+import logging
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
@@ -350,9 +351,25 @@ class BackgroundJobWorker:
                 if event is not None:
                     event.processing_status = "failed"
 
+                event_payload = getattr(event, 'payload', {}) if event is not None else {}
+                stripe_data = event_payload.get("data") or {}
+                stripe_object = stripe_data.get("object") or {}
+                metadata = stripe_object.get("metadata") or {}
+
+                alert = {
+                    "alert_type": "background_job_permanently_failed",
+                    "job_id": str(job.id),
+                    "job_type": job.job_type,
+                    "tenant_id": metadata.get("tenant_id"),
+                    "attempt_count": job.attempt_count,
+                    "max_attempts": MAX_ATTEMPTS,
+                    "error": error_message,
+                    "timestamp": datetime.now(UTC).isoformat(),
+                }
+
                 logger.exception(
-                    "ALERT: Background job permanently failed: %s",
-                    job_id,
+                    "ALERT: %s",
+                    json.dumps(alert, sort_keys=True),
                 )
             else:
                 job.status = "pending"

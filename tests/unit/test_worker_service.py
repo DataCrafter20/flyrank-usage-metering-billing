@@ -1,4 +1,5 @@
-﻿from datetime import UTC, datetime
+import json
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 from uuid import uuid4
@@ -125,6 +126,13 @@ def test_process_one_schedules_retry_after_processing_error(monkeypatch):
         processing_status="processing",
         attempt_count=1,
         last_error=None,
+        payload={
+            "data": {
+                "object": {
+                    "metadata": {"tenant_id": "tenant_test_123"}
+                }
+            }
+        },
     )
     configure_failure_queries(db, job, event)
 
@@ -165,6 +173,13 @@ def test_process_one_marks_job_failed_after_max_attempts(monkeypatch, caplog):
         processing_status="processing",
         attempt_count=MAX_ATTEMPTS,
         last_error=None,
+        payload={
+            "data": {
+                "object": {
+                    "metadata": {"tenant_id": "tenant_test_123"}
+                }
+            }
+        },
     )
     configure_failure_queries(db, job, event)
 
@@ -192,7 +207,21 @@ def test_process_one_marks_job_failed_after_max_attempts(monkeypatch, caplog):
     assert job.last_error == "Permanent processing failure"
     assert event.processing_status == "failed"
     assert event.last_error == "Permanent processing failure"
-    assert "ALERT: Background job permanently failed" in caplog.text
+    alert_record = next(
+        record for record in caplog.records
+        if record.getMessage().startswith("ALERT:")
+    )
+    alert = json.loads(alert_record.getMessage().removeprefix("ALERT: "))
+
+    assert alert["alert_type"] == "background_job_permanently_failed"
+    assert alert["job_id"] == str(job.id)
+    assert alert["job_type"] == "process_stripe_event"
+    assert alert["tenant_id"] == "tenant_test_123"
+    assert alert["attempt_count"] == MAX_ATTEMPTS
+    assert alert["max_attempts"] == MAX_ATTEMPTS
+    assert alert["error"] == "Permanent processing failure"
+    datetime.fromisoformat(alert["timestamp"])
+    assert alert_record.exc_info is not None
     db.rollback.assert_called_once()
     db.commit.assert_called_once()
 

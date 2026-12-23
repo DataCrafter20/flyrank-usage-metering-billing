@@ -7,7 +7,7 @@ from sqlalchemy import delete, func, select
 
 from app.db.session import SessionLocal
 from app.main import app
-from app.models import Tenant, UsageEvent
+from app.models import Plan, Subscription, Tenant, UsageEvent
 from app.services.tenant_service import TenantService
 
 
@@ -362,3 +362,118 @@ def test_usage_report_is_isolated_between_tenants(
 
     assert first_report.json()["total_cost_microusd"] > 0
     assert second_report.json()["total_cost_microusd"] == 0
+
+
+
+@pytest.mark.parametrize("subscription_status", ["past_due", "unpaid", "canceled"])
+def test_payment_required_for_lapsed_pro_subscription(
+    client,
+    customer_factory,
+    subscription_status,
+):
+    customer = customer_factory()
+
+    with SessionLocal() as db:
+        pro_plan = db.scalar(select(Plan).where(Plan.name == "Pro"))
+        assert pro_plan is not None
+
+        db.add(
+            Subscription(
+                tenant_id=customer["tenant_id"],
+                plan_id=pro_plan.id,
+                status=subscription_status,
+                stripe_subscription_id=f"sub_test_{uuid4().hex}",
+            )
+        )
+        db.commit()
+
+    response = client.post(
+        "/generate",
+        headers=make_headers(
+            customer["api_key"],
+            f"payment-required-{subscription_status}",
+        ),
+        json={"prompt": "Test payment-required subscription handling."},
+    )
+
+    assert response.status_code == 402
+    assert subscription_status in response.json()["detail"]
+    assert count_usage_events(customer["tenant_id"]) == 0
+
+
+def test_active_pro_subscription_can_generate(
+    client,
+    customer_factory,
+):
+    customer = customer_factory()
+
+    with SessionLocal() as db:
+        pro_plan = db.scalar(select(Plan).where(Plan.name == "Pro"))
+        assert pro_plan is not None
+
+        db.add(
+            Subscription(
+                tenant_id=customer["tenant_id"],
+                plan_id=pro_plan.id,
+                status="active",
+                stripe_subscription_id=f"sub_test_{uuid4().hex}",
+            )
+        )
+        db.commit()
+
+    response = client.post(
+        "/generate",
+        headers=make_headers(customer["api_key"], "active-pro-request"),
+        json={"prompt": "Test active Pro subscription handling."},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["plan"] == "Pro"
+    assert count_usage_events(customer["tenant_id"]) == 1
+
+
+def test_latest_lapsed_subscription_overrides_older_active_pro(
+    client,
+    customer_factory,
+):
+    customer = customer_factory()
+
+    with SessionLocal() as db:
+        pro_plan = db.scalar(select(Plan).where(Plan.name == "Pro"))
+        assert pro_plan is not None
+
+        older_active = Subscription(
+            tenant_id=customer["tenant_id"],
+            plan_id=pro_plan.id,
+            status="active",
+            stripe_subscription_id=f"sub_test_{uuid4().hex}",
+        )
+        db.add(older_active)
+        db.flush()
+
+        newer_canceled = Subscription(
+            tenant_id=customer["tenant_id"],
+            plan_id=pro_plan.id,
+            status="canceled",
+            stripe_subscription_id=f"sub_test_{uuid4().hex}",
+        )
+        db.add(newer_canceled)
+        db.commit()
+
+        # Ensure the test does not depend on database timestamp precision.
+        db.refresh(older_active)
+        db.refresh(newer_canceled)
+        newer_canceled.created_at = older_active.created_at.replace(
+            year=older_active.created_at.year + 1
+        )
+        db.commit()
+
+    response = client.post(
+        "/generate",
+        headers=make_headers(customer["api_key"], "latest-canceled-request"),
+        json={"prompt": "Test latest subscription precedence."},
+    )
+
+    assert response.status_code == 402
+    assert "canceled" in response.json()["detail"]
+    assert count_usage_events(customer["tenant_id"]) == 0

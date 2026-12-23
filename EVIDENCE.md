@@ -14,9 +14,9 @@ This document records the verification performed for the FlyRank Usage Metering 
 python -m pytest -q
 ```
 
-**Result:** 61 passed, 0 failed, 1 warning.
+**Result:** 66 passed, 0 failed, 1 warning.
 
-The test suite includes the following areas:
+The test suite includes the following areas. The usage metering integration tests now also verify that past-due, unpaid and canceled Pro subscriptions return HTTP 402 without creating usage events, and that an active Pro subscription can still generate successfully.
 
 | Test module | Area covered |
 |---|---|
@@ -64,9 +64,9 @@ No live payment was processed. This verification used Stripe test mode.
 | Requirement | Verification evidence |
 |---|---|
 | Tenant authentication and isolation | Tenant authentication and usage integration tests |
-| Usage metering | Usage metering integration tests |
+| Usage metering | Usage metering integration tests, including no usage event creation for payment-required requests |
 | Idempotent request handling | Usage metering integration tests |
-| Quota enforcement | Usage metering integration tests |
+| Quota and payment enforcement | Usage metering integration tests; quota exhaustion returns HTTP 429, while past-due, unpaid or canceled Pro subscriptions return HTTP 402 |
 | Token cost calculation | Cost service unit tests |
 | Cached input and output token pricing | Cost service unit tests and configured pricing values |
 | Stripe Checkout | Successful manual Stripe test-mode Checkout flow |
@@ -101,7 +101,7 @@ Permanent job failures produce application log alerts. No external email, SMS or
 - Stripe integration is configured for test mode.
 - Invoice generation, proration and overage billing are outside the current scope.
 - Usage reporting uses the UTC calendar month and is independent of the Stripe subscription billing period.
-- Permanent background job failure alerts are log-based rather than external notifications.
+- The worker unit test verifies structured permanent-failure alert fields, including job ID, job type, tenant ID when available, attempt count, error and timestamp. External notification delivery is not implemented.
 
 ## 9. Evidence to Include in the Final Submission
 

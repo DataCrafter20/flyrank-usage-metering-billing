@@ -1,4 +1,4 @@
-﻿from datetime import UTC, datetime
+from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy.orm import Session
@@ -19,6 +19,10 @@ class QuotaExceededError(Exception):
         self.current_usage = current_usage
         self.requested = requested
         self.limit = limit
+
+
+class PaymentRequiredError(Exception):
+    pass
 
 
 class QuotaService:
@@ -49,10 +53,29 @@ class QuotaService:
 
     @staticmethod
     def get_tenant_plan(db: Session, tenant_id: UUID) -> Plan:
-        plan = UsageRepository.get_current_plan(db, tenant_id)
+        subscription = UsageRepository.get_latest_subscription(db, tenant_id)
 
-        if plan is None:
-            plan = UsageRepository.get_free_plan(db)
+        if subscription is not None:
+            subscription_plan = db.get(Plan, subscription.plan_id)
+
+            if (
+                subscription_plan is not None
+                and subscription_plan.name == "Pro"
+                and subscription.status in {"past_due", "unpaid", "canceled"}
+            ):
+                raise PaymentRequiredError(
+                    f"Your Pro subscription is {subscription.status}. "
+                    "Update your payment details or choose a plan to continue."
+                )
+
+            if (
+                subscription_plan is not None
+                and subscription_plan.is_active
+                and subscription.status in {"active", "trialing"}
+            ):
+                return subscription_plan
+
+        plan = UsageRepository.get_free_plan(db)
 
         if plan is None:
             raise RuntimeError(
