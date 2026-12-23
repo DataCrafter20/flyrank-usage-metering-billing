@@ -1,0 +1,12 @@
+﻿run: "python -m uvicorn app.main:app --host 0.0.0.0 --port 8000"
+seed: "python scripts/seed_plans.py"
+test: "python -m pytest -q"
+base_url: "http://localhost:8000"
+endpoints:
+  - "GET /health"
+  - "GET /tenants/me"
+  - "POST /generate"
+  - "GET /usage"
+  - "POST /billing/checkout"
+  - "GET /billing/subscription"
+  - "POST /webhooks/stripe"
